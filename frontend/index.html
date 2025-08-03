@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ứng dụng Xử lý Văn bản và OCR</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Ứng dụng Xử lý Văn bản và Nhận diện Chữ viết tay</h1>
+        
+        <div class="input-section">
+            <label for="input-text">Nhập văn bản:</label>
+            <textarea id="input-text" rows="6" placeholder="Nhập văn bản tại đây..."></textarea>
+
+            <label for="image-upload">Tải ảnh chữ viết tay:</label>
+            <input type="file" id="image-upload" accept="image/*">
+
+            <label for="method">Chọn phương pháp xử lý:</label>
+            <select id="method">
+                <option value="hybrid">Hybrid</option>
+                <option value="extractive">Extractive</option>
+                <option value="abstractive">Abstractive</option>
+                <option value="topic">Topic</option>
+                <option value="keywords">Keywords</option>
+                <option value="sentiment">Sentiment</option>
+                <option value="classification">Classification</option>
+                <option value="ner">NER</option>
+                <option value="similarity">Similarity</option>
+                <option value="knowledge">Knowledge</option>
+            </select>
+
+            <button onclick="processInput()">Xử lý</button>
+        </div>
+
+        <div class="result-section">
+            <h3>Kết quả:</h3>
+            <pre id="result"></pre>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
