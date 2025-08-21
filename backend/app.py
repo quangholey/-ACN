@@ -6,13 +6,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from text_summarizer import TextSummarizer
 import io
 from PIL import Image
+import os
 
-# Cấu hình đường dẫn Tesseract
+# Thiết lập biến môi trường cho Tesseract
+os.environ['TESSDATA_PREFIX'] = r'C:\Program Files\Tesseract-OCR\tessdata'
 pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
 
 app = FastAPI()
 
-# Thêm CORS để cho phép kết nối từ frontend
+# Thêm CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -24,116 +26,135 @@ app.add_middleware(
 # Khởi tạo TextSummarizer
 summarizer = TextSummarizer()
 
-# Hàm tiền xử lý ảnh
+# Hàm tiền xử lý ảnh tối ưu cho tiếng Việt
 def preprocess_image(image):
-    # Chuyển sang ảnh xám
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    
-    # Làm mờ để giảm nhiễu
-    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-    
-    # Ngưỡng thích ứng để tạo ảnh nhị phân
-    thresh = cv2.adaptiveThreshold(
-        blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, 
-        cv2.THRESH_BINARY_INV, 11, 2
-    )
-    
-    # Tìm và vẽ đường viền
-    contours, _ = cv2.findContours(
-        thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
-    )
-    
-    # Tạo mask để loại bỏ các vùng không chứa văn bản
-    mask = np.zeros_like(gray)
-    cv2.drawContours(mask, contours, -1, 255, -1)
-    
-    # Áp dụng mask lên ảnh xám
-    result = cv2.bitwise_and(gray, gray, mask=mask)
-    
-    return result
-
-# Hàm nhận diện văn bản
-def recognize_text(image):
-    # Cấu hình cho Tesseract
-    custom_config = r'--oem 3 --psm 6'
-    
-    # Nhận diện văn bản
-    text = pytesseract.image_to_string(image, config=custom_config)
-    return text
+    try:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        gray = cv2.convertScaleAbs(gray, alpha=1.5, beta=0)
+        blurred = cv2.GaussianBlur(gray, (3, 3), 0)
+        _, thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        return thresh
+    except Exception as e:
+        print(f"Lỗi tiền xử lý ảnh: {e}")
+        return image
 
 @app.post("/process-text/")
 async def process_text(
     text: str = Form(...),
     method: str = Form("hybrid"),
     text2: str = Form(None),
-    num_sentences: int = Form(3),
+    question: str = Form(None),
     max_length: int = Form(150),
     min_length: int = Form(50),
     extractive_sentences: int = Form(5),
     abstractive_max_length: int = Form(100),
-    num_keywords: int = Form(5)
+    num_keywords: int = Form(5),
+    lang: str = Form("auto")
 ):
-    """
-    Xử lý văn bản với các phương pháp khác nhau
-    """
-    # Lọc kwargs dựa trên phương pháp
-    kwargs = {}
-    if method == "extractive":
-        kwargs["num_sentences"] = num_sentences
-    elif method == "abstractive":
-        kwargs["max_length"] = max_length
-        kwargs["min_length"] = min_length
-    elif method == "hybrid":
-        kwargs["extractive_sentences"] = extractive_sentences
-        kwargs["abstractive_max_length"] = abstractive_max_length
-    elif method == "keywords":
-        kwargs["num_keywords"] = num_keywords
-
     try:
-        result = summarizer.process_text(text, method=method, text2=text2, **kwargs)
-        return {"result": result}
+        kwargs = {}
+        if method == "extractive":
+            kwargs["num_sentences"] = extractive_sentences
+        elif method == "abstractive":
+            kwargs["max_length"] = max_length
+            kwargs["min_length"] = min_length
+        elif method == "hybrid":
+            kwargs["extractive_sentences"] = extractive_sentences
+            kwargs["abstractive_max_length"] = abstractive_max_length
+        elif method == "keywords":
+            kwargs["num_keywords"] = num_keywords
+        elif method == "question-answering":
+            if not question:
+                return {"error": "Vui lòng cung cấp câu hỏi."}
+            kwargs["question"] = question
+        elif method == "text-generation":
+            kwargs["max_length"] = max_length
+
+        result = summarizer.process_text(text, method=method, text2=text2, lang=lang, **kwargs)
+        return result
     except Exception as e:
+        print(f"Lỗi xử lý văn bản: {e}")
         return {"error": str(e)}
 
 @app.post("/process-image/")
-async def process_image(file: UploadFile = File(...), method: str = Form("hybrid")):
-    """
-    Nhận diện chữ viết tay từ ảnh và xử lý văn bản
-    """
+async def process_image(
+    file: UploadFile = File(...),
+    method: str = Form("hybrid"),
+    text: str = Form(None),
+    text2: str = Form(None),
+    question: str = Form(None),
+    max_length: int = Form(150),
+    min_length: int = Form(50),
+    extractive_sentences: int = Form(5),
+    abstractive_max_length: int = Form(100),
+    num_keywords: int = Form(5),
+    lang: str = Form("auto")
+):
     try:
-        # Đọc ảnh từ UploadFile
         contents = await file.read()
         image_pil = Image.open(io.BytesIO(contents))
-        
-        # Chuyển đổi PIL Image sang numpy array để dùng với OpenCV
         image_np = np.array(image_pil)
-        
-        # Nếu ảnh là RGBA, chuyển sang RGB
         if image_np.shape[2] == 4:
             image_np = cv2.cvtColor(image_np, cv2.COLOR_RGBA2RGB)
         
-        # Tiền xử lý ảnh
         processed_image = preprocess_image(image_np)
+        tesseract_lang = "vie" if lang == "vi" else "eng" if lang == "en" else "eng+vie"
+        print(f"OCR language: {tesseract_lang}")
+        ocr_text = pytesseract.image_to_string(processed_image, lang=tesseract_lang, config=r'--oem 3 --psm 6')
+        print(f"OCR extracted text: {ocr_text}")
         
-        # Nhận diện văn bản
-        text = recognize_text(processed_image)
+        if not ocr_text.strip():
+            return {"error": "Không nhận diện được văn bản từ ảnh."}
         
-        # Lọc kwargs dựa trên phương pháp
+        final_text = ocr_text
+        if text:
+            final_text = f"{text}\n{ocr_text}"
+        
         kwargs = {}
         if method == "extractive":
-            kwargs["num_sentences"] = 3
+            kwargs["num_sentences"] = extractive_sentences
         elif method == "abstractive":
-            kwargs["max_length"] = 150
-            kwargs["min_length"] = 50
+            kwargs["max_length"] = max_length
+            kwargs["min_length"] = min_length
         elif method == "hybrid":
-            kwargs["extractive_sentences"] = 5
-            kwargs["abstractive_max_length"] = 100
+            kwargs["extractive_sentences"] = extractive_sentences
+            kwargs["abstractive_max_length"] = abstractive_max_length
         elif method == "keywords":
-            kwargs["num_keywords"] = 5
+            kwargs["num_keywords"] = num_keywords
+        elif method == "question-answering":
+            if not question:
+                return {"error": "Vui lòng cung cấp câu hỏi."}
+            kwargs["question"] = question
+        elif method == "text-generation":
+            kwargs["max_length"] = max_length
 
-        result = summarizer.process_text(text, method=method, **kwargs)
-        return {"result": result, "extracted_text": text}
+        result = summarizer.process_text(final_text, method=method, text2=text2, lang=lang, **kwargs)
+        return {"result": result.get("result"), "extracted_text": ocr_text, "detected_language": result.get("detected_language")}
     except Exception as e:
+        print(f"Lỗi xử lý ảnh: {e}")
+        return {"error": str(e)}
+
+@app.post("/img-to-text/")
+async def img_to_text(file: UploadFile = File(...), lang: str = Form("auto")):
+    try:
+        contents = await file.read()
+        image_pil = Image.open(io.BytesIO(contents))
+        image_np = np.array(image_pil)
+        if image_np.shape[2] == 4:
+            image_np = cv2.cvtColor(image_np, cv2.COLOR_RGBA2RGB)
+        
+        processed_image = preprocess_image(image_np)
+        tesseract_lang = "vie" if lang == "vi" else "eng" if lang == "en" else "eng+vie"
+        print(f"OCR language: {tesseract_lang}")
+        text = pytesseract.image_to_string(processed_image, lang=tesseract_lang, config=r'--oem 3 --psm 6')
+        print(f"OCR extracted text: {text}")
+        
+        if not text.strip():
+            return {"error": "Không nhận diện được văn bản từ ảnh."}
+        
+        return {"extracted_text": text}
+    except Exception as e:
+        print(f"Lỗi nhận diện văn bản: {e}")
         return {"error": str(e)}
 
 if __name__ == "__main__":

@@ -4,34 +4,127 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Ứng dụng Xử lý Văn bản và OCR</title>
-    <link rel="stylesheet" href="style.css">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .container {
+            text-align: center;
+        }
+        .input-section {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin: 10px 0 5px;
+            font-weight: bold;
+        }
+        textarea, select, input[type="text"], input[type="file"], input[type="number"] {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        button {
+            padding: 10px 20px;
+            background-color: #007BFF;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        .file-input-wrapper {
+            position: relative;
+        }
+        #clear-file {
+            position: absolute;
+            top: 0;
+            right: 0;
+            background-color: red;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            line-height: 20px;
+            cursor: pointer;
+            display: none;
+        }
+        .result-section {
+            text-align: left;
+            margin-top: 20px;
+        }
+        pre {
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+        }
+        #text2-input, #question-input, #max-length-input {
+            display: none;
+        }
+        #text2-label, #question-label, #max-length-label {
+            display: none;
+        }
+    </style>
 </head>
 <body>
     <div class="container">
-        <h1>Ứng dụng Xử lý Văn bản và Nhận diện Chữ viết tay</h1>
-        
+        <h1>Ứng dụng Xử lý Văn bản và Nhận diện Chữ viết</h1>
+
         <div class="input-section">
             <label for="input-text">Nhập văn bản:</label>
             <textarea id="input-text" rows="6" placeholder="Nhập văn bản tại đây..."></textarea>
 
             <label for="image-upload">Tải ảnh chữ viết tay:</label>
-            <input type="file" id="image-upload" accept="image/*">
+            <div class="file-input-wrapper">
+                <input type="file" id="image-upload" accept="image/*">
+                <button id="clear-file" onclick="clearFile()">X</button>
+            </div>
 
             <label for="method">Chọn phương pháp xử lý:</label>
             <select id="method">
-                <option value="hybrid">Hybrid</option>
-                <option value="extractive">Extractive</option>
-                <option value="abstractive">Abstractive</option>
-                <option value="topic">Topic</option>
-                <option value="keywords">Keywords</option>
-                <option value="sentiment">Sentiment</option>
-                <option value="classification">Classification</option>
-                <option value="ner">NER</option>
-                <option value="similarity">Similarity</option>
-                <option value="knowledge">Knowledge</option>
+                <option value="hybrid">Tóm tắt kết hợp (Hybrid)</option>
+                <option value="extractive">Tóm tắt trích xuất (Extractive)</option>
+                <option value="abstractive">Tóm tắt trừu tượng (Abstractive)</option>
+                <option value="topic">Phát hiện chủ đề (Topic)</option>
+                <option value="keywords">Trích xuất từ khóa (Keywords)</option>
+                <option value="sentiment">Phân tích cảm xúc (Sentiment)</option>
+                <option value="classification">Phân loại văn bản (Classification)</option>
+                <option value="ner">Nhận diện thực thể (NER)</option>
+                <option value="similarity">Đo độ tương đồng (Similarity)</option>
+                <option value="knowledge">Đồ thị tri thức (Knowledge)</option>
+                <option value="img-to-text">Trích xuất văn bản từ ảnh (Img to Text)</option>
+                <option value="question-answering">Hỏi đáp (Question Answering)</option>
+                <option value="text-generation">Tạo văn bản (Text Generation)</option>
+            </select>
+
+            <label for="text2-input" id="text2-label">Nhập văn bản thứ hai để so sánh:</label>
+            <input type="text" id="text2-input" placeholder="Nhập văn bản thứ hai...">
+
+            <label for="question-input" id="question-label">Nhập câu hỏi:</label>
+            <input type="text" id="question-input" placeholder="Nhập câu hỏi liên quan đến văn bản...">
+
+            <label for="max-length-input" id="max-length-label">Độ dài tối đa (từ):</label>
+            <input type="number" id="max-length-input" placeholder="Nhập số từ tối đa (mặc định 50)" min="10" max="500">
+
+            <label for="language">Chọn ngôn ngữ:</label>
+            <select id="language">
+                <option value="auto">Tự động phát hiện</option>
+                <option value="en">Tiếng Anh</option>
+                <option value="vi">Tiếng Việt</option>
             </select>
 
             <button onclick="processInput()">Xử lý</button>
+            <button onclick="clearAll()">Xóa toàn bộ</button>
         </div>
 
         <div class="result-section">
