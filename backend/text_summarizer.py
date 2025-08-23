@@ -215,15 +215,47 @@ class TextSummarizer:
             print(f"Lỗi khi trích xuất từ khóa: {e}")
             return "Không tìm thấy từ khóa."
     
+    # def analyze_sentiment(self, text: str, lang: str = "auto", **kwargs) -> str:
+    #     try:
+    #         lang = self.detect_language(text) if lang == "auto" else lang
+    #         if lang == "vi":
+    #             return "Phân tích cảm xúc chỉ hỗ trợ tiếng Anh."
+    #         clf = self.get_sentiment_analyzer()
+    #         sentences = self.sentence_tokenize_by_lang(text, lang)
+    #         results = []
+    #         current_chunk = ""
+    #         for sentence in sentences:
+    #             current_chunk += sentence + " "
+    #             tokens = clf.tokenizer(current_chunk, return_tensors="pt")
+    #             if len(tokens['input_ids'][0]) > 500:
+    #                 result = clf(current_chunk.strip(), truncation=True, max_length=512)
+    #                 results.append(result[0]['label'].lower())
+    #                 current_chunk = ""
+    #         if current_chunk.strip():
+    #             result = clf(current_chunk.strip(), truncation=True, max_length=512)
+    #             results.append(result[0]['label'].lower())
+            
+    #         if results:
+    #             positive_count = results.count('positive')
+    #             negative_count = results.count('negative')
+    #             return 'positive' if positive_count > negative_count else 'negative'
+    #         return 'neutral'
+    #     except Exception as e:
+    #         print(f"Lỗi khi phân tích cảm xúc: {e}")
+    #         return "Không thể phân tích cảm xúc."
     def analyze_sentiment(self, text: str, lang: str = "auto", **kwargs) -> str:
         try:
+            # Xác định ngôn ngữ
             lang = self.detect_language(text) if lang == "auto" else lang
-            if lang == "vi":
-                return "Phân tích cảm xúc chỉ hỗ trợ tiếng Anh."
+
+            # Load sentiment analyzer
             clf = self.get_sentiment_analyzer()
+
+            # Tokenize theo câu
             sentences = self.sentence_tokenize_by_lang(text, lang)
             results = []
             current_chunk = ""
+
             for sentence in sentences:
                 current_chunk += sentence + " "
                 tokens = clf.tokenizer(current_chunk, return_tensors="pt")
@@ -234,26 +266,85 @@ class TextSummarizer:
             if current_chunk.strip():
                 result = clf(current_chunk.strip(), truncation=True, max_length=512)
                 results.append(result[0]['label'].lower())
-            
-            if results:
-                positive_count = results.count('positive')
-                negative_count = results.count('negative')
-                return 'positive' if positive_count > negative_count else 'negative'
-            return 'neutral'
+
+            if not results:
+                return "neutral"
+
+            positive_count = results.count('positive')
+            negative_count = results.count('negative')
+
+            # Xác định sentiment
+            if positive_count > negative_count:
+                sentiment = "positive"
+            elif negative_count > positive_count:
+                sentiment = "negative"
+            else:
+                sentiment = "neutral"
+
+            # Map song ngữ
+            mapping_vi = {
+                "positive": "Tích cực 🙂",
+                "negative": "Tiêu cực 🙁",
+                "neutral": "Trung lập 😐"
+            }
+            mapping_en = {
+                "positive": "Positive 🙂",
+                "negative": "Negative 🙁",
+                "neutral": "Neutral 😐"
+            }
+
+            if lang == "vi":
+                return f"{mapping_vi[sentiment]} ({mapping_en[sentiment]})"
+            else:
+                return f"{mapping_en[sentiment]} ({mapping_vi[sentiment]})"
+
         except Exception as e:
             print(f"Lỗi khi phân tích cảm xúc: {e}")
             return "Không thể phân tích cảm xúc."
-    
+            
+    # def classify_text(self, text: str, lang: str = "auto", **kwargs) -> str:
+    #     labels = ["news", "education", "entertainment", "legal"]
+    #     try:
+    #         lang = self.detect_language(text) if lang == "auto" else lang
+    #         result = self.get_classifier()(text, candidate_labels=labels)
+    #         return result['labels'][0]
+    #     except Exception as e:
+    #         print(f"Lỗi khi phân loại văn bản: {e}")
+    #         return "Không thể phân loại văn bản."
     def classify_text(self, text: str, lang: str = "auto", **kwargs) -> str:
+        """
+        Phân loại văn bản vào các nhóm: news, education, entertainment, legal.
+        Trả về nhãn song ngữ (EN + VI).
+        """
         labels = ["news", "education", "entertainment", "legal"]
+
+        # Mapping song ngữ
+        label_map = {
+            "news": "News (Tin tức)",
+            "education": "Education (Giáo dục)",
+            "entertainment": "Entertainment (Giải trí)",
+            "legal": "Legal (Pháp luật)"
+        }
+
         try:
+            # Xác định ngôn ngữ (nếu để auto)
             lang = self.detect_language(text) if lang == "auto" else lang
-            result = self.get_classifier()(text, candidate_labels=labels)
-            return result['labels'][0]
+
+            # Gọi zero-shot classifier
+            clf = self.get_classifier()
+            result = clf(text, candidate_labels=labels)
+
+            # Lấy nhãn & độ tin cậy cao nhất
+            best_label = result["labels"][0]
+            confidence = round(result["scores"][0], 4)
+
+            # Trả về song ngữ
+            return f"{label_map.get(best_label, best_label)} (độ tin cậy: {confidence})"
+
         except Exception as e:
             print(f"Lỗi khi phân loại văn bản: {e}")
             return "Không thể phân loại văn bản."
-    
+        
     def named_entity_recognition(self, text: str, lang: str = "auto", **kwargs) -> str:
         lang = self.detect_language(text) if lang == "auto" else lang
         if lang == "en":
@@ -348,15 +439,33 @@ class TextSummarizer:
             print(f"Lỗi khi trả lời câu hỏi: {e}")
             return "Không thể trả lời câu hỏi."
 
-    def text_generation(self, text: str, max_length: int = 50, lang: str = "auto", **kwargs) -> str:
+    def text_generation(self, text: str, max_new_tokens: int = 50, lang: str = "auto", **kwargs) -> str:
         try:
+            # Phát hiện ngôn ngữ nếu cần
             lang = self.detect_language(text) if lang == "auto" else lang
             generator = self.get_text_generator(lang)
-            result = generator(text, max_new_tokens=max_length, num_return_sequences=1, do_sample=True)
-            return result[0]['generated_text']
+
+            # Sinh văn bản mới
+            result = generator(
+                text,
+                max_new_tokens=max_new_tokens,
+                num_return_sequences=1,
+                do_sample=True,
+                temperature=kwargs.get("temperature", 0.9),        # kiểm soát sáng tạo
+                top_p=kwargs.get("top_p", 0.95),                   # nucleus sampling
+                repetition_penalty=kwargs.get("repetition_penalty", 1.2)  # tránh lặp
+            )
+
+            # Lấy kết quả
+            full_text = result[0]['generated_text']
+            # Cắt bỏ prompt đầu vào
+            new_text = full_text[len(text):].strip()
+
+            return new_text if new_text else full_text
         except Exception as e:
             print(f"Lỗi khi tạo văn bản: {e}")
             return "Không thể tạo văn bản tiếp theo."
+
 
     def process_text(self, text: str, method: str = 'hybrid', text2: Optional[str] = None, lang: str = "auto", **kwargs) -> Dict[str, Any]:
         use_lang = self.detect_language(text) if lang == "auto" else lang
