@@ -327,7 +327,7 @@ class TextSummarizer:
         }
 
         try:
-            # Xác định ngôn ngữ (nếu để auto)
+            # Xác định ngôn ngữ TH để auto
             lang = self.detect_language(text) if lang == "auto" else lang
 
             # Gọi zero-shot classifier
